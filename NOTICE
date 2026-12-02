@@ -1,0 +1,19 @@
+domovyk
+Copyright (c) 2026 brusnyak/domovyk contributors
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+---------------------------------------------------------------------------
+Third-Party Open Data Attribution
+---------------------------------------------------------------------------
+
+Domovyk's target EU provider catalogue and equivalence mappings are designed
+to consume open datasets published by MoveInfra:
+
+  - moveinfra/eu-cloud-prices (https://github.com/moveinfra/eu-cloud-prices)
+  - moveinfra/eu-cloud-map    (https://github.com/moveinfra/eu-cloud-map)
+
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+Any bundled snapshots or derived pricing/mapping rows retain source URLs,
+checked_on verification dates, and explicit verified/unverified status.

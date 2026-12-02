@@ -1,0 +1,5 @@
+{
+  "name": "domovyk",
+  "description": "Open-source planner for moving AWS workloads to EU providers (OVHcloud, Hetzner). Discover, score, price, and generate OpenTofu HCL.",
+  "requestFramePermissions": []
+}
