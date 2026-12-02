@@ -1,5 +1,5 @@
 # Binaries
-domovyk
+/domovyk
 *.exe
 
 # Go
@@ -11,3 +11,7 @@ domovyk
 
 # OS
 .DS_Store
+
+# Web
+node_modules/
+dist/
