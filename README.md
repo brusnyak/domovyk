@@ -17,7 +17,7 @@ MoveInfra and similar services will execute the migration for you (fixed price f
 | `discover` | Read-only inventory of an AWS account into `inventory.json`. EC2/EBS, RDS, S3, EKS, Lambda, IAM — paginated, nil-safe, with per-service coverage manifest. | ✅ Implemented |
 | `score` | Classify each resource as `portable`, `rework`, or `rewrite` against the open mapping data (`map/domovyk-map.yaml`). | ✅ Implemented |
 | `price` | Compare a FOCUS 1.2 billing export with sourced Hetzner/OVHcloud price lists. Every row carries a `checked_on` date and `verified`/`unverified` status. | ✅ Implemented |
-| `generate` | Emit OpenTofu HCL (`hcloud_*` / `ovh_*`) for portable/rework resources from a scored inventory. Rewrite and unknown resources are skipped; review and right-size before `tofu apply`. | ✅ Implemented |
+| `generate` | Emit OpenTofu HCL (`hcloud_*` / `ovh_*`) for portable/rework resources from a scored inventory. Rewrite and unknown resources are skipped; Hetzner has no managed database product, so RDS resources are not generated for that target. Review and right-size before `tofu apply`. | ✅ Implemented |
 
 ## Architecture (ASCII)
 
@@ -87,7 +87,7 @@ go build ./cmd/domovyk
 | Versioned inventory | `inventory.json` with `manifest.schema`, `account_id`, `region`, `regions`, `services[].{attempted,completed,pagination_complete,first_error}`, `total_resources` |
 | Portability scoring | Schema-validated mapping rows (`map/domovyk-map.yaml`), exact-match-then-substring matching, stable result ordering |
 | Price comparison | FOCUS 1.2 CSV parsing, explicit FX conversion, `no_price` with provenance (never invents a verification date), atomic mode-0600 output |
-| OpenTofu generation | `hcloud_instance`, `hcloud_volume`, `ovh_instance`, `ovh_volume`, `hcloud_database`, `ovh_database`, `hcloud_bucket`, `ovh_bucket` HCL with advisory pricing; provider block + `required_providers` emitted |
+| OpenTofu generation | `hcloud_instance`, `hcloud_volume`, `ovh_instance`, `ovh_volume`, `ovh_database`, `hcloud_bucket`, `ovh_bucket` HCL with advisory pricing; provider block + `required_providers` emitted. Hetzner has no managed database product, so RDS resources are skipped for that target. |
 
 ## Honest limits
 
@@ -98,6 +98,12 @@ go build ./cmd/domovyk
 - **Prices are point-in-time.** Read the `checked_on` date before trusting a number.
 - **Price-data scope:** domovyk's `map/prices.yaml` is a manually maintained subset covering Hetzner and OVHcloud only, refreshed 2026-11-18, with some rows marked `unverified`. MoveInfra's open `eu-cloud-prices` catalogue covers AWS/Azure/GCP plus UpCloud/Hetzner/Scaleway/OVHcloud/Exoscale and refreshes monthly from provider APIs. domovyk does not yet consume it; that is a known gap (see `map/prices.NOTES.md`).
 - The IAM policy in `iam/` has been reviewed against the actual SDK calls but not yet run through the AWS IAM policy simulator.
+## Known issues (fixed in this release)
+
+- **Hetzner managed databases.** Hetzner Cloud has no managed database product. `generate` used to emit invalid `hcloud_database` HCL for RDS resources; it now skips them for the Hetzner target with no file emitted.
+- **Region mapping.** AWS region names (e.g. `eu-central-1`) were passed verbatim into EU provider HCL. Servers, volumes, and buckets now emit provider-valid regions (`nbg1` for Hetzner, `PAR1` for OVHcloud); review and adjust before `tofu apply`.
+- **Volume pricing advisory-only.** Block volume prices are shown as `0.00 EUR/mo` in `plan.tf` comments; source them from `map/prices.yaml` or your provider's page before relying on them.
+- **`hcloud_bucket`/`ovh_bucket` resource names unverified.** These are best-effort approximations from the provider Terraform schemas; confirm against the provider registry before apply.
 
 ## Verification
 
