@@ -2,7 +2,13 @@
 
 # domovyk
 
-**Open-source planner for moving AWS workloads to EU providers (OVHcloud, Hetzner).** A Go CLI that runs on your own machine with a read-only IAM role — discover, score, price, and generate an OpenTofu target without moving data or trusting a third-party service.
+**Pre-migration readiness assessment for AWS→EU moves.** A Go CLI that runs on your own machine with a read-only IAM role and produces an evidence bundle (inventory → portability score → price comparison → OpenTofu HCL) for a human expert to review before quoting a fixed-price move to Hetzner, OVHcloud, or staying on AWS.
+
+domovyk does not move anything, does not upload credentials, and does not hand your infrastructure to an agent. Its output is a reviewable proposal: what you have, whether it's portable, what it would cost on EU providers, and what OpenTofu would provision — so you can decide whether switching is worth the cost and risk.
+
+## Why this exists
+
+MoveInfra and similar services will execute the migration for you (fixed price from €4,900, read-only discovery, 30-day switch-back). domovyk is the **pre-flight** for that decision: it runs locally, stays under your control, and produces the evidence an MSP or consultancy needs to scope and price the move. The EU Data Act bans switching charges and data-egress fees from 12 January 2027 — the financial barrier to moving is falling, but the technical decision (what moves, what stays, what breaks) still needs evidence. domovyk supplies that evidence.
 
 ## What it does
 
@@ -13,32 +19,43 @@
 | `price` | Compare a FOCUS 1.2 billing export with sourced Hetzner/OVHcloud price lists. Every row carries a `checked_on` date and `verified`/`unverified` status. | ✅ Implemented |
 | `generate` | Emit OpenTofu HCL (`hcloud_*` / `ovh_*`) for portable/rework resources from a scored inventory. Rewrite and unknown resources are skipped; review and right-size before `tofu apply`. | ✅ Implemented |
 
-## Architecture
+## Architecture (ASCII)
 
-```mermaid
-flowchart LR
-    AWS[("AWS Account<br/>read-only IAM")]:::input
-    Discover["discover<br/>EC2 · EBS · RDS · S3 ·<br/>EKS · Lambda · IAM"]:::implemented
-    Inventory[("inventory.json")]:::implemented
-    Score["score<br/>portable / rework /<br/>rewrite"]:::implemented
-    Price["price<br/>FOCUS 1.2 vs<br/>Hetzner / OVHcloud"]:::implemented
-    Generate["generate<br/>OpenTofu HCL<br/>hcloud_* / ovh_*"]:::implemented
-    Cutover["cut over<br/>runbook & rollback"]:::roadmap
-    Operate["drift<br/>monthly job"]:::roadmap
-
-    AWS --> Discover --> Inventory --> Score --> Price --> Generate --> Cutover --> Operate
-
-    classDef implemented fill:#e1f7e1,stroke:#2e7d32,stroke-width:2px,color:#1b5e20
-    classDef roadmap fill:#fff3e0,stroke:#f57c00,stroke-width:2px,color:#e65100,stroke-dasharray: 5 5
-    classDef input fill:#e3f2fd,stroke:#1565c0,stroke-width:2px,color:#0d47a1
-
-    class AWS input
-    class Discover,Inventory,Score,Price,Generate implemented
-    class Cutover,Operate roadmap
 ```
-
-**Implemented:** discover, score, price, generate (build, `go vet`, `go test` all pass; CI on every push/PR).  
-**Roadmap:** cut over (runbook, rollback), operate (monthly drift job) — not yet built.
+                    +-----------------------------+
+                    |   AWS account (read-only    |
+                    |   IAM role, local machine)  |
+                    +-----------------------------+
+                                |
+                                v
+              +---------------------------------------+
+              |  domovyk discover                     |
+              |  inventory.json (resources + coverage)|
+              +---------------------------------------+
+                                |
+                                v
+              +---------------------------------------+
+              |  domovyk score                        |
+              |  score.json (portable/rework/rewrite) |
+              +---------------------------------------+
+                                |
+                                v
+              +---------------------------------------+
+              |  domovyk price                        |
+              |  price.json (FOCUS vs Hetzner/OVH)    |
+              +---------------------------------------+
+                                |
+                                v
+              +---------------------------------------+
+              |  domovyk generate                     |
+              |  OpenTofu HCL bundle (review first)   |
+              +---------------------------------------+
+                                |
+                                v
+                    [ human expert reviews bundle ]
+                    [ quotes fixed-price move or   ]
+                    [ recommends stay-on-AWS       ]
+```
 
 ## Quick start
 
@@ -46,45 +63,59 @@ flowchart LR
 # 1. Build
 go build ./cmd/domovyk
 
-# 2. Discover (read-only; needs AWS credentials)
+# 2. Discover (read-only; needs valid AWS credentials)
+#    Refresh credentials first if expired: aws login
 ./domovyk discover --region eu-central-1 --out inventory.json
 
-# 3. Score
+# 3. Score portability
 ./domovyk score --inventory inventory.json --out score.json
 
-# 4. Generate OpenTofu HCL for Hetzner (default) or OVHcloud
-./domovyk generate --inventory inventory.json --out generated --target hetzner
-./domovyk generate --inventory inventory.json --out generated --target ovhcloud
-
-# 5. Try price with the bundled synthetic FOCUS export
+# 4. Price against Hetzner/OVHcloud (bundled synthetic FOCUS export)
 ./domovyk price --focus internal/price/testdata/focus.csv --out price.json
+
+# 5. Generate OpenTofu HCL for review (not apply)
+./domovyk generate --inventory inventory.json --out generated --target hetzner
 ```
 
-`discover` uses `--profile` for a named profile; on this machine the default profile resolves an assumed-role ARN through `~/.aws/config` (set by `aws login`), so live discovery needs valid refreshable credentials — EC2 IMDS is unreachable off-instance.
+`discover` uses `--profile` for a named profile; the default profile resolves credentials through `~/.aws/config` / `~/.aws/credentials` via the AWS SDK default chain. Secret keys are never accepted on the command line.
 
-`discover` needs AWS credentials (`~/.aws/credentials` or `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`). It uses the AWS SDK default credential chain — secret keys are never accepted on the command line (issue #4 reliability gate).
 ## Capabilities
 
 | Capability | Detail |
 |---|---|
 | Read-only discovery | Paginated AWS API calls, caller context + 2-minute per-service timeout, nil-safe response conversion, per-service coverage manifest |
 | Versioned inventory | `inventory.json` with `manifest.schema`, `account_id`, `region`, `regions`, `services[].{attempted,completed,pagination_complete,first_error}`, `total_resources` |
-| Portability scoring | Schema-validated mapping rows (`map/domovyk-map.yaml`, 30 rows each carrying `checked_on` and `status` per `map/SCHEMA.md`), exact-match-then-substring matching, stable result ordering |
+| Portability scoring | Schema-validated mapping rows (`map/domovyk-map.yaml`), exact-match-then-substring matching, stable result ordering |
 | Price comparison | FOCUS 1.2 CSV parsing, explicit FX conversion, `no_price` with provenance (never invents a verification date), atomic mode-0600 output |
-| OpenTofu generation | `hcloud_instance`, `hcloud_volume`, `ovh_instance`, `ovh_volume`, `hcloud_database`, `ovh_database`, `hcloud_bucket`, `ovh_bucket` HCL with advisory pricing; provider block + `required_providers` emitted so `tofu apply` can run after review |
+| OpenTofu generation | `hcloud_instance`, `hcloud_volume`, `ovh_instance`, `ovh_volume`, `hcloud_database`, `ovh_database`, `hcloud_bucket`, `ovh_bucket` HCL with advisory pricing; provider block + `required_providers` emitted |
 
 ## Honest limits
 
-- It plans, it does not move. `generate` emits OpenTofu HCL; you review, right-size, and `tofu apply` yourself. Nothing is provisioned automatically.
-- `generate` instance types are best-effort approximations, not verified capacity matches.
-- It will say no to Lambda-heavy accounts. Those are `rewrite`, not a lift-and-shift.
-- No compliance claims. This is not legal advice. The EU Data Act text is the reference.
-- Prices are point-in-time. Read the `checked_on` date before trusting a number.
+- **It plans, it does not move.** `generate` emits OpenTofu HCL; you review, right-size, and `tofu apply` yourself. Nothing is provisioned automatically.
+- **Instance types are best-effort approximations**, not verified capacity matches.
+- **Lambda-heavy accounts → `rewrite`, not lift-and-shift.**
+- **No compliance claims.** This is not legal advice. The EU Data Act text is the reference.
+- **Prices are point-in-time.** Read the `checked_on` date before trusting a number.
+- **Price-data scope:** domovyk's `map/prices.yaml` is a manually maintained subset covering Hetzner and OVHcloud only, refreshed 2026-11-18, with some rows marked `unverified`. MoveInfra's open `eu-cloud-prices` catalogue covers AWS/Azure/GCP plus UpCloud/Hetzner/Scaleway/OVHcloud/Exoscale and refreshes monthly from provider APIs. domovyk does not yet consume it; that is a known gap (see `map/prices.NOTES.md`).
 - The IAM policy in `iam/` has been reviewed against the actual SDK calls but not yet run through the AWS IAM policy simulator.
+
+## Verification
+
+```sh
+go build ./cmd/domovyk
+go vet ./...
+go test ./...
+```
+
+All three pass on go1.27.4 darwin/arm64 (this session). CI (`.github/workflows/ci.yml`) runs build/vet/test on every push and PR.
+
+ShipCheck pre-launch scan: `verdict: ready`, 5/5 checks passed, 0 findings (`node bin/shipcheck.mjs ./domovyk --with-native --no-save`).
+
+Live discovery was attempted against a real AWS account in eu-north-1 this session; all 7 services returned auth errors (401/403/InvalidToken) — credentials need refreshing via `aws login` before discovery returns real data. `discover` correctly reports each service's `first_error` and `completed=false` rather than fabricating results.
 
 ## Roadmap
 
-v0.0–v0.3 are implemented (`discover`, `score`, `price`, `generate`). v0.4–v0.5 (measured cut-over, monthly drift job, plugin contract tests) are roadmap-only. See `docs/ROADMAP.md`.
+v0.0–v0.3 implemented (`discover`, `score`, `price`, `generate`). v0.4–v0.5 (measured cut-over, monthly drift job, plugin contract tests) are roadmap-only. See `docs/ROADMAP.md`.
 
 ## Docs
 
@@ -96,18 +127,6 @@ v0.0–v0.3 are implemented (`discover`, `score`, `price`, `generate`). v0.4–v
 | `docs/THREAT-MODEL.md` | Draft threat model (not yet reviewed) |
 | `docs/AWS-E2E-FINDINGS.md` | Real AWS eu-north-1 discovery results |
 | `tf/reference-aws/` | OpenTofu reference setup (VPC, EC2, RDS, S3, ALB) — sandbox account only |
-
-## Build & CI
-
-```sh
-go build ./cmd/domovyk
-go vet ./...
-go test ./...
-```
-
-CI: GitHub Actions runs build/vet/test on every push and PR (`.github/workflows/ci.yml`).
-
-Container proof: `deploy/k8s/README.md` — builds `domovyk:dev`, runs `domovyk score` on a local kind cluster, real output captured.
 
 ## Licence
 
