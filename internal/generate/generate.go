@@ -230,20 +230,26 @@ func Generate(inv *inventory.Inventory, results []score.ScoreResult, target Targ
 			}
 			volumeIdx++
 		case "rds":
+			if target == Hetzner {
+				// Hetzner Cloud has no managed database product; skip instead of emitting invalid HCL.
+				skipped++
+				continue
+			}
 			d := databaseForRDS(res, target)
+			d.Region = targetRegion(res.Region, target)
 			plan.Databases = append(plan.Databases, d)
 			if err := writeDatabaseHCL(filepath.Join(outDir, fmt.Sprintf("database_%d.tf", len(plan.Databases)-1)), d, target); err != nil {
 				return nil, 0, err
 			}
 		case "s3":
 			b := bucketForS3(res)
+			b.Region = targetRegion(res.Region, target)
 			plan.Buckets = append(plan.Buckets, b)
 			if err := writeBucketHCL(filepath.Join(outDir, fmt.Sprintf("bucket_%d.tf", len(plan.Buckets)-1)), b, target); err != nil {
 				return nil, 0, err
 			}
 		}
 	}
- 
 	// Sort for stable output.
 	sort.Slice(plan.Servers, func(i, j int) bool { return plan.Servers[i].Name < plan.Servers[j].Name })
 	sort.Slice(plan.Volumes, func(i, j int) bool { return plan.Volumes[i].Name < plan.Volumes[j].Name })
@@ -268,7 +274,7 @@ func serverForEC2(res inventory.Resource, target Target, r score.ScoreResult) Se
 		Name:     res.ID,
 		Type:     m.target,
 		Image:    image,
-		Region:   res.Region,
+		Region:   targetRegion(res.Region, target),
 		PriceEUR: m.priceEUR,
 		SourceID: res.ID,
 	}
@@ -282,7 +288,7 @@ func volumeForEBS(res inventory.Resource, target Target, r score.ScoreResult) Vo
 	return Volume{
 		Name:     res.ID,
 		SizeGB:   sizeGB,
-		Region:   res.Region,
+		Region:   targetRegion(res.Region, target),
 		PriceEUR: 0.0, // advisory only; source from map/prices.yaml before relying on it
 		SourceID: res.ID,
 	}
@@ -447,4 +453,17 @@ func regionDefault(target Target) string {
 		return "nbg1"
 	}
 	return "PAR1"
+}
+// targetRegion maps an AWS region to the closest usable region on the EU target.
+// domovyk emits best-effort approximations; the operator must review and set
+// the correct region before tofu apply.
+func targetRegion(awsRegion string, target Target) string {
+	switch target {
+	case Hetzner:
+		return "nbg1"
+	case OVHcloud:
+		return "PAR1"
+	default:
+		return regionDefault(target)
+	}
 }

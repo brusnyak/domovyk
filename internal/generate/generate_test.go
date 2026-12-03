@@ -50,28 +50,41 @@ func TestGenerateHetzner(t *testing.T) {
 	if len(plan.Servers) != 1 || plan.Servers[0].Name != "i-1" || plan.Servers[0].Type != "cx42" {
 		t.Fatalf("unexpected server plan: %+v", plan.Servers)
 	}
+	if plan.Servers[0].Region != "nbg1" {
+		t.Fatalf("expected server region nbg1, got %q", plan.Servers[0].Region)
+	}
 	if len(plan.Volumes) != 1 || plan.Volumes[0].Name != "vol-1" || plan.Volumes[0].SizeGB != 100 {
 		t.Fatalf("unexpected volume plan: %+v", plan.Volumes)
 	}
-	if len(plan.Databases) != 1 || plan.Databases[0].Name != "db-1" {
-		t.Fatalf("unexpected database plan: %+v", plan.Databases)
+	if plan.Volumes[0].Region != "nbg1" {
+		t.Fatalf("expected volume region nbg1, got %q", plan.Volumes[0].Region)
+	}
+	// Hetzner Cloud has no managed database product; db-1 is skipped.
+	if len(plan.Databases) != 0 {
+		t.Fatalf("expected 0 databases for Hetzner, got %d", len(plan.Databases))
 	}
 	if len(plan.Buckets) != 1 || plan.Buckets[0].Name != "b-1" {
 		t.Fatalf("unexpected bucket plan: %+v", plan.Buckets)
 	}
-	if skipped != 0 {
-		t.Fatalf("expected 0 skipped, got %d", skipped)
+	if plan.Buckets[0].Region != "nbg1" {
+		t.Fatalf("expected bucket region nbg1, got %q", plan.Buckets[0].Region)
+	}
+	if skipped != 1 {
+		t.Fatalf("expected 1 skipped (rds db-1), got %d", skipped)
 	}
 
-	// Verify HCL files exist and reference hcloud provider.
-	for _, f := range []string{"server_0.tf", "volume_0.tf", "database_0.tf", "bucket_0.tf", "plan.tf"} {
+	// Verify HCL files exist and reference hcloud provider; no database_0.tf should exist.
+	for _, f := range []string{"server_0.tf", "volume_0.tf", "bucket_0.tf"} {
 		content, err := os.ReadFile(filepath.Join(out, f))
 		if err != nil {
 			t.Fatalf("missing generated file %s: %v", f, err)
 		}
-		if f != "plan.tf" && !strings.Contains(string(content), "hcloud_") {
+		if !strings.Contains(string(content), "hcloud_") {
 			t.Fatalf("%s does not reference hcloud provider: %s", f, string(content))
 		}
+	}
+	if _, err := os.ReadFile(filepath.Join(out, "database_0.tf")); err == nil {
+		t.Fatal("database_0.tf should not exist for Hetzner target")
 	}
 }
 
