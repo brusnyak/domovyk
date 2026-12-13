@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Synthetic test rates, not actual provider quotes.
@@ -194,5 +195,53 @@ func TestMappingEligibility(t *testing.T) {
 	}
 	if len(rows) != 0 {
 		t.Fatalf("empty target must be skipped: %+v", rows)
+	}
+}
+
+func TestSnapshotSource(t *testing.T) {
+	src, err := NewSource("eu-cloud-prices", "../../map/eu-cloud-prices.snapshot.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, asOf, err := src.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asOf.Format("2006-01-02") != "2026-12-01" {
+		t.Fatalf("asOf %v", asOf)
+	}
+	cats := map[string]bool{}
+	for _, r := range rows {
+		cats[r.Provider+"/"+r.Category] = true
+		if r.PriceEUR == nil || r.CheckedOn != "2026-12-01" || r.SourceURL == "" {
+			t.Fatalf("bad row %+v", r)
+		}
+	}
+	for _, want := range []string{"hetzner/compute", "ovhcloud/compute", "hetzner/block_storage", "ovhcloud/object_storage", "ovhcloud/managed_db"} {
+		if !cats[want] {
+			t.Errorf("missing %s", want)
+		}
+	}
+}
+
+func TestUnknownSourceAndStale(t *testing.T) {
+	if _, err := NewSource("nope", ""); err == nil {
+		t.Fatal("want error")
+	}
+	asOf := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	var b bytes.Buffer
+	if WarnIfStale(&b, "x", asOf, asOf.Add(45*24*time.Hour)) || b.Len() != 0 {
+		t.Fatal("45 days must not warn")
+	}
+	if !WarnIfStale(&b, "x", asOf, asOf.Add(46*24*time.Hour)) || !strings.Contains(b.String(), "46 days old") {
+		t.Fatalf("want warning, got %q", b.String())
+	}
+}
+
+func TestYAMLSourceDefault(t *testing.T) {
+	src, _ := NewSource("domovyk", "../../map/prices.yaml")
+	rows, asOf, err := src.Load()
+	if err != nil || len(rows) == 0 || asOf.IsZero() {
+		t.Fatalf("%v %d %v", err, len(rows), asOf)
 	}
 }

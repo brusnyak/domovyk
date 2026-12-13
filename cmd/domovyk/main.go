@@ -24,6 +24,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/brusnyak/domovyk/internal/discover"
@@ -42,7 +43,7 @@ Usage:
                    (env, ~/.aws config, assume-role, IMDS); --profile is optional.
   domovyk score    [--inventory FILE] [--mapping FILE] [--out FILE]
                    Score each resource as portable / rework / rewrite.
-  domovyk price    --focus FILE --out FILE [--prices FILE] [--fx USD=0.92]
+  domovyk price    --focus FILE --out FILE [--source domovyk|eu-cloud-prices] [--prices FILE] [--fx USD=0.92]
                    Compare AWS billing against OVHcloud / Hetzner (v0.2).
   domovyk generate [--inventory FILE] [--out DIR] [--target hetzner|ovhcloud]
                    Generate OpenTofu HCL for the target from scored inventory (v0.3).
@@ -141,7 +142,8 @@ func runScore(args []string) {
 func runPrice(args []string) {
 	fs := flag.NewFlagSet("price", flag.ExitOnError)
 	focusPath := fs.String("focus", "", "FOCUS 1.2 billing export CSV for one calendar month (required)")
-	pricesPath := fs.String("prices", "map/prices.yaml", "sourced EUR price table")
+	pricesPath := fs.String("prices", "", "price file; default depends on --source (map/prices.yaml or the vendored snapshot)")
+	sourceName := fs.String("source", "domovyk", "price source: "+strings.Join(price.SourceNames, " | "))
 	mapPath := fs.String("map", "map/domovyk-map.yaml", "mapping table")
 	out := fs.String("out", "", "write results JSON (mode 0600) (required)")
 	fxFlag := fs.String("fx", "", "explicit currency-to-EUR rate, e.g. USD=0.92")
@@ -157,7 +159,25 @@ func runPrice(args []string) {
 		fmt.Fprintf(os.Stderr, "price failed: %v\n", err)
 		os.Exit(1)
 	}
-	rows, err := price.Compare(*focusPath, *pricesPath, *mapPath, fx)
+	src, err := price.NewSource(*sourceName, *pricesPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "price failed: %v\n", err)
+		os.Exit(2)
+	}
+	priceRows, asOf, err := src.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "price failed: %v\n", err)
+		os.Exit(1)
+	}
+	price.WarnIfStale(os.Stderr, src.Name(), asOf, time.Now())
+	provenance := *pricesPath
+	if provenance == "" {
+		provenance = price.SourceFile
+		if src.Name() == "eu-cloud-prices" {
+			provenance = price.SnapshotFile
+		}
+	}
+	rows, err := price.CompareRows(*focusPath, priceRows, provenance, *mapPath, fx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "price failed: %v\n", err)
 		os.Exit(1)

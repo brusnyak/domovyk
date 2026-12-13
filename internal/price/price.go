@@ -281,6 +281,12 @@ func Compare(focusPath, pricesPath, mappingPath string, fx map[string]float64) (
 	if err != nil {
 		return nil, err
 	}
+	return CompareRows(focusPath, prices, pricesPath, mappingPath, fx)
+}
+
+// CompareRows is Compare with already-loaded price rows from any Source.
+// pricesPath is only used as provenance for rows with no compatible price.
+func CompareRows(focusPath string, prices []Price, pricesPath, mappingPath string, fx map[string]float64) ([]Result, error) {
 	targets, err := loadTargets(mappingPath)
 	if err != nil {
 		return nil, err
