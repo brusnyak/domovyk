@@ -57,3 +57,16 @@ func timeVal(t *time.Time) string {
 	}
 	return t.UTC().Format(time.RFC3339)
 }
+
+// boolTrue reports whether b is non-nil and true.
+func boolTrue(b *bool) bool {
+	return b != nil && *b
+}
+
+// int64Val returns *i or 0 if nil.
+func int64Val(i *int64) int64 {
+	if i == nil {
+		return 0
+	}
+	return *i
+}

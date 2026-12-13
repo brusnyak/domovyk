@@ -42,6 +42,7 @@ type MappingRow struct {
 	Caveat           string `yaml:"caveat"`
 	CheckedOn        string `yaml:"checked_on"`
 	Status           string `yaml:"status"`
+	Reason           string `yaml:"reason"`
 	TypicalEUTarget  string `yaml:"typical_eu_target"`
 }
 
@@ -119,6 +120,15 @@ func validateMapping(rows []MappingRow) error {
 		if strings.TrimSpace(r.Caveat) == "" {
 			return &MappingError{Row: row, Field: "caveat", Msg: "required"}
 		}
+		switch r.Status {
+		case "", "unverified", "reviewed", "stale":
+		case "unmapped":
+			if strings.TrimSpace(r.Reason) == "" {
+				return &MappingError{Row: row, Field: "reason", Msg: "required when status is unmapped"}
+			}
+		default:
+			return &MappingError{Row: row, Field: "status", Msg: fmt.Sprintf("must be one of unverified, reviewed, stale, unmapped; got %q", r.Status)}
+		}
 	}
 	return nil
 }
@@ -133,6 +143,18 @@ func classify(res inventory.Resource, rows []MappingRow) ScoreResult {
 		Region:     res.Region,
 		Class:      "unknown",
 		Source:     "unmapped",
+	}
+
+	// Exact row-id match (aws-<service>-<type>) is the most specific.
+	if id := "aws-" + strings.ToLower(res.Service) + "-" + strings.ToLower(res.Type); res.Type != "" {
+		for _, row := range rows {
+			if row.ID == id {
+				result.Class = row.Class
+				result.Caveat = row.Caveat
+				result.Source = row.ID
+				return result
+			}
+		}
 	}
 
 	// Exact service-name match takes priority.

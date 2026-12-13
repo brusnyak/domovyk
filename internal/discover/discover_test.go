@@ -39,6 +39,8 @@ import (
 // ---- mock EC2 ----
 
 type mockEC2 struct {
+	subnets   []ec2.DescribeSubnetsOutput
+	sgs       []ec2.DescribeSecurityGroupsOutput
 	instances []ec2.DescribeInstancesOutput
 	volumes   []ec2.DescribeVolumesOutput
 	err       error
@@ -65,6 +67,30 @@ func (m *mockEC2) DescribeVolumes(ctx context.Context, params *ec2.DescribeVolum
 	}
 	out := m.volumes[0]
 	m.volumes = m.volumes[1:]
+	return &out, nil
+}
+
+func (m *mockEC2) DescribeSubnets(ctx context.Context, params *ec2.DescribeSubnetsInput, optFns ...func(*ec2.Options)) (*ec2.DescribeSubnetsOutput, error) {
+	if m.err != nil {
+		return nil, m.err
+	}
+	if len(m.subnets) == 0 {
+		return &ec2.DescribeSubnetsOutput{}, nil
+	}
+	out := m.subnets[0]
+	m.subnets = m.subnets[1:]
+	return &out, nil
+}
+
+func (m *mockEC2) DescribeSecurityGroups(ctx context.Context, params *ec2.DescribeSecurityGroupsInput, optFns ...func(*ec2.Options)) (*ec2.DescribeSecurityGroupsOutput, error) {
+	if m.err != nil {
+		return nil, m.err
+	}
+	if len(m.sgs) == 0 {
+		return &ec2.DescribeSecurityGroupsOutput{}, nil
+	}
+	out := m.sgs[0]
+	m.sgs = m.sgs[1:]
 	return &out, nil
 }
 

@@ -214,3 +214,86 @@ rows:
     caveat: Cluster mode, replication and persistence settings must be re-checked; data copy is a separate step.
     checked_on: "2026-11-23"
     status: reviewed
+  # Discovery-type rows (added 2026-12-13). One per discovered service type; id is
+  # aws-<service>-<type> so the scorer can match a resource exactly. Status "unmapped"
+  # means no equivalent product at Hetzner or OVHcloud; `reason` says why.
+  - id: aws-vpc-subnet
+    aws_service: Amazon VPC (subnets)
+    class: rework
+    typical_eu_target: Hetzner Cloud Networks (subnets inside a private network) or OVHcloud Public Cloud private networks (vRack)
+    caveat: Address plan, route tables and public/private subnet semantics differ; redesign, do not copy CIDRs.
+    checked_on: "2026-12-13"
+    status: reviewed
+  - id: aws-vpc-security-group
+    aws_service: Amazon VPC (security groups)
+    class: rework
+    typical_eu_target: Hetzner Cloud Firewalls or OVHcloud Public Cloud security groups
+    caveat: Rules attach differently (label selector or server, not ENI); security-group references between groups do not carry over; check each rule.
+    checked_on: "2026-12-13"
+    status: reviewed
+  - id: aws-elbv2-load-balancer
+    aws_service: Elastic Load Balancing v2 (ALB and NLB)
+    class: rework
+    typical_eu_target: Hetzner Cloud Load Balancer or OVHcloud Public Cloud Load Balancer
+    caveat: Listener rules, path/host routing, WAF and OIDC auth actions of ALB have no direct equivalent; Hetzner load balancers are layer 4 plus basic HTTP(S).
+    checked_on: "2026-12-13"
+    status: reviewed
+  - id: aws-route53-hosted-zone
+    aws_service: Amazon Route 53 (hosted zones, discovery)
+    class: rework
+    typical_eu_target: Hetzner DNS or OVHcloud DNS zones
+    caveat: Alias records, health-check failover and routing policies (latency, weighted, geo) have no equivalent; private zones need an internal resolver.
+    checked_on: "2026-12-13"
+    status: reviewed
+  - id: aws-cloudfront-distribution
+    aws_service: Amazon CloudFront (distributions)
+    class: rework
+    typical_eu_target: OVHcloud CDN or a third-party EU CDN; Hetzner has no CDN product
+    caveat: Edge functions (Lambda@Edge, CloudFront Functions), origin access control and signed URLs must be rebuilt; no Hetzner CDN.
+    checked_on: "2026-12-13"
+    status: reviewed
+  - id: aws-sqs-queue
+    aws_service: Amazon SQS (queues, discovery)
+    class: rewrite
+    typical_eu_target: "OVHcloud managed Kafka (partial: log semantics, not a queue)"
+    caveat: "SQS visibility timeouts, dead-letter queues and the SQS API do not carry over to Kafka; the application must be reworked. OVHcloud managed Kafka is only a partial fit for SQS: it is a log, not a queue. Hetzner has no managed Kafka or any managed queue equivalent. Source: https://www.ovhcloud.com/en/public-cloud/databases/."
+    checked_on: "2026-12-13"
+    status: reviewed
+  - id: aws-sns-topic
+    aws_service: Amazon SNS (topics)
+    class: rewrite
+    typical_eu_target: "OVHcloud managed Kafka (partial: SNS push to HTTP/SMS/email not covered)"
+    caveat: "SNS fan-out and delivery to HTTP, SMS, email and mobile push endpoints are AWS-specific; subscribers must be reworked. OVHcloud managed Kafka is only a partial fit for SNS: push delivery to HTTP/SMS/email is not covered. Hetzner has no managed Kafka or any managed pub/sub equivalent. Source: https://www.ovhcloud.com/en/public-cloud/databases/."
+    checked_on: "2026-12-13"
+    status: reviewed
+  - id: aws-dynamodb-table
+    aws_service: Amazon DynamoDB (tables, discovery)
+    class: rewrite
+    typical_eu_target: "OVHcloud managed Valkey (partial: in-memory key-value, not a durable document table)"
+    caveat: "DynamoDB data model, key design, streams and conditional writes must be ported by hand to another store. OVHcloud managed Valkey is only a partial fit for DynamoDB: it is an in-memory key-value store, not a durable document table. Hetzner has no managed Valkey or any managed database equivalent. Source: https://www.ovhcloud.com/en/public-cloud/databases/."
+    checked_on: "2026-12-13"
+    status: reviewed
+  - id: aws-ecs-cluster
+    aws_service: Amazon ECS (clusters)
+    class: rewrite
+    typical_eu_target: none
+    caveat: Task definitions and services must be translated to Kubernetes manifests or Docker Compose on a VM.
+    reason: No managed ECS-compatible orchestrator at Hetzner or OVHcloud; the nearest option (OVHcloud Managed Kubernetes, or self-run Kubernetes on Hetzner) is a different API.
+    checked_on: "2026-12-13"
+    status: unmapped
+  - id: aws-ecs-service
+    aws_service: Amazon ECS (services)
+    class: rewrite
+    typical_eu_target: none
+    caveat: Service scheduling, load-balancer target wiring and task IAM roles must be redone in the target orchestrator.
+    reason: No managed ECS-compatible orchestrator at Hetzner or OVHcloud; the nearest option (OVHcloud Managed Kubernetes, or self-run Kubernetes on Hetzner) is a different API.
+    checked_on: "2026-12-13"
+    status: unmapped
+  - id: aws-iam-role
+    aws_service: AWS IAM (roles)
+    class: rewrite
+    typical_eu_target: none
+    caveat: Roles, trust policies and instance profiles do not transfer; access is redesigned per provider.
+    reason: No cross-provider equivalent of IAM roles with assume-role semantics at Hetzner (project API tokens only); OVHcloud IAM policies are a different model.
+    checked_on: "2026-12-13"
+    status: unmapped
