@@ -12,7 +12,8 @@ Top-level key: `rows` (list). Each row:
 | `typical_eu_target` | string | Common EU target. Not a recommendation. |
 | `caveat` | string | What breaks or costs extra |
 | `checked_on` | date or empty | Date a human last checked the row against primary sources. Empty = never checked. |
-| `status` | enum | `unverified`, `reviewed`, `stale` |
+| `status` | enum | `unverified`, `reviewed`, `stale`, `unmapped` (no equivalent at Hetzner or OVHcloud) |
+| `reason` | string | Required when `status` is `unmapped`: why there is no equivalent |
 
 Rules:
 - A row with empty `checked_on` must have `status: unverified`.
