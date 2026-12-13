@@ -1,0 +1,4 @@
+[
+  {"aws_service": "Amazon EC2", "aws_monthly_eur_or_billing_currency": 90, "currency": "EUR", "provider": "hetzner", "sku": "cx33", "estimated_monthly": 8.99, "delta": 81.01, "checked_on": "2026-11-18", "status": "verified", "source_url": "https://example.invalid/h"},
+  {"aws_service": "Amazon RDS", "aws_monthly_eur_or_billing_currency": 40, "currency": "EUR", "checked_on": "not_available", "status": "no_price", "source_url": "file:///x", "reason": "no compatible price | units"}
+]

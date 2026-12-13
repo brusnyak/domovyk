@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>domovyk exit-evidence pack</title>
+<style>body{font-family:system-ui,sans-serif;max-width:68rem;margin:2rem auto;padding:0 1rem;line-height:1.45}table{border-collapse:collapse;margin:.5rem 0}th,td{border:1px solid #bbb;padding:.25rem .5rem;text-align:left;vertical-align:top}th{background:#eee}</style>
+</head>
+<body>
+<h1>domovyk exit-evidence pack</h1>
+<h2>Summary</h2>
+<p>Verdict: BLOCKED PENDING DECISIONS</p>
+<p>2 of 6 resources need a rewrite or have no mapping. They need an owner decision (rebuild, keep on AWS, or drop) before a move can be priced firmly.</p>
+<table>
+<tr><th>Class</th><th>Resources</th></tr>
+<tr><td>portable</td><td>2</td></tr>
+<tr><td>rework</td><td>2</td></tr>
+<tr><td>rewrite</td><td>1</td></tr>
+<tr><td>unknown (unmapped)</td><td>1</td></tr>
+<tr><td>total</td><td>6</td></tr>
+</table>
+<h2>Score per resource</h2>
+<table>
+<tr><th>Resource</th><th>Service</th><th>Type</th><th>Region</th><th>Class</th><th>Caveat</th><th>Mapping row</th></tr>
+<tr><td>weird-1</td><td>sagemaker</td><td>endpoint</td><td>eu-central-1</td><td>unknown</td><td></td><td>unmapped</td></tr>
+<tr><td>fn-&lt;script&gt;alert(1)&lt;/script&gt;</td><td>lambda</td><td>function</td><td>eu-central-1</td><td>rewrite</td><td>Runtime &amp; event sources differ | needs rebuild</td><td>aws-lambda</td></tr>
+<tr><td>db-1</td><td>rds</td><td>postgres</td><td>eu-central-1</td><td>rework</td><td>Extensions and IAM auth differ</td><td>aws-rds-postgresql</td></tr>
+<tr><td>bucket-a</td><td>s3</td><td>bucket</td><td>eu-central-1</td><td>rework</td><td>Bucket policies need translation</td><td>aws-s3-bucket</td></tr>
+<tr><td>i-0abc</td><td>ec2</td><td>t3.large</td><td>eu-central-1</td><td>portable</td><td>Plain VM</td><td>aws-ec2-instance</td></tr>
+<tr><td>role-deploy</td><td>iam</td><td>role</td><td>global</td><td>portable</td><td>Roles are not portable; recreate identities</td><td>aws-iam</td></tr>
+</table>
+<h2>Risks</h2>
+<p>Unmapped services (no mapping row, treat as blockers until reviewed):</p>
+<ul>
+<li>weird-1 (sagemaker)</li>
+</ul>
+<p>Partial fit (rework needed):</p>
+<ul>
+<li>db-1 (rds): Extensions and IAM auth differ</li>
+<li>bucket-a (s3): Bucket policies need translation</li>
+</ul>
+<p>Data gravity:</p>
+<ul>
+<li>rds: 1 resource(s), relational databases (replication or dump/restore, write freeze)</li>
+<li>s3: 1 resource(s), object data (egress and sync time scale with volume)</li>
+</ul>
+<p>IAM coupling:</p>
+<ul>
+<li>1 IAM resource(s) discovered; workloads authenticating through AWS roles need a replacement identity scheme on the target</li>
+<li>db-1 (rds)</li>
+</ul>
+<h2>Cost delta</h2>
+<p>Monthly figures. Delta is AWS minus target; positive means savings. Each row is an alternative target SKU for the same AWS spend, so rows must not be added together. Rows with status no_price have no comparable rate.</p>
+<table>
+<tr><th>AWS service</th><th>AWS monthly</th><th>Provider</th><th>SKU</th><th>Estimated</th><th>Delta</th><th>Checked on</th><th>Status</th></tr>
+<tr><td>Amazon EC2</td><td>90.00 EUR</td><td>hetzner</td><td>cx33</td><td>8.99</td><td>81.01</td><td>2026-11-18</td><td>verified</td></tr>
+<tr><td>Amazon RDS</td><td>40.00 EUR</td><td>-</td><td>-</td><td>-</td><td>-</td><td>not_available</td><td>no_price: no compatible price | units</td></tr>
+</table>
+<h2>Migration waves</h2>
+<p>Waves are grouped by dependency and risk using fixed rules (service type and class); they are a starting point for expert review, not a schedule.</p>
+<p>Wave 0: identity and access prep - Replace AWS IAM coupling before anything moves.</p>
+<ul>
+<li>role-deploy (iam)</li>
+</ul>
+<p>Wave 1: portable stateless resources - Lowest risk, no data migration, easy to roll back.</p>
+<ul>
+<li>i-0abc (ec2)</li>
+</ul>
+<p>Wave 3: data tier - Largest risk and longest freeze window; depends on waves 1 and 2 being reachable.</p>
+<ul>
+<li>bucket-a (s3)</li>
+<li>db-1 (rds)</li>
+</ul>
+<p>Wave 4: rewrite and unmapped - Needs a design decision (rebuild, keep on AWS, drop) before it can be scheduled.</p>
+<ul>
+<li>fn-&lt;script&gt;alert(1)&lt;/script&gt; (lambda)</li>
+<li>weird-1 (sagemaker)</li>
+</ul>
+<h2>Cutover and rollback</h2>
+<p>Template to adapt per wave.</p>
+<p>Cutover:</p>
+<ul>
+<li>Lower DNS TTLs at least one full old-TTL period before cutover.</li>
+<li>Stand up the target stack from reviewed OpenTofu output and run smoke tests against it with production-like data.</li>
+<li>Replicate or copy data to the target ahead of time; at cutover freeze writes, run a final sync and verify checksums or row counts.</li>
+<li>Agree a cutover window and a named go/no-go owner; record the go/no-go criteria in advance.</li>
+<li>Switch traffic per wave (DNS or load balancer), watching error rate and latency against the AWS baseline.</li>
+</ul>
+<p>Rollback:</p>
+<ul>
+<li>Keep the AWS resources running and unchanged until the agreed validation period ends.</li>
+<li>Rollback trigger: any go/no-go criterion missed after cutover. Action: point DNS back to AWS.</li>
+<li>If writes reached the target after cutover, reverse-sync them to AWS before pointing traffic back.</li>
+<li>Decommission AWS resources only after the validation period and a final backup.</li>
+</ul>
+<h2>Regulatory context</h2>
+<p>Not legal advice. Check your contract and the text of Regulation (EU) 2023/2854 (Data Act).</p>
+<ul>
+<li>The Data Act&#39;s cloud switching rules apply from 12 September 2025.</li>
+<li>Switching charges, including data egress charges for switching, are prohibited from 12 January 2027. That date has not yet passed on the generation date, so switching charges may still apply to a move made now.</li>
+</ul>
+<h2>Appendix</h2>
+<table>
+<tr><th>Item</th><th>Value</th></tr>
+<tr><td>Tool</td><td>domovyk v0.1</td></tr>
+<tr><td>Generated</td><td>2026-12-13</td></tr>
+<tr><td>Score input</td><td>score.json</td></tr>
+<tr><td>Score input sha256</td><td>b941450e97c63259b8c389951934cee5643f42e44ed0689f4bb9d335184c9cd0</td></tr>
+<tr><td>Price input</td><td>price.json</td></tr>
+<tr><td>Price input sha256</td><td>7c723e6aab8ff22a0db3432d5663c56455df2916df2110c66fa700ecb34a53cb</td></tr>
+</table>
+</body>
+</html>

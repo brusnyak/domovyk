@@ -1,0 +1,11 @@
+{
+  "summary": {"portable": 2, "rework": 2, "rewrite": 1, "unknown": 1, "total": 6},
+  "results": [
+    {"resource_id": "weird-1", "service": "sagemaker", "type": "endpoint", "region": "eu-central-1", "class": "unknown", "source": "unmapped"},
+    {"resource_id": "fn-<script>alert(1)</script>", "service": "lambda", "type": "function", "region": "eu-central-1", "class": "rewrite", "caveat": "Runtime & event sources differ | needs rebuild", "source": "aws-lambda"},
+    {"resource_id": "db-1", "service": "rds", "type": "postgres", "region": "eu-central-1", "class": "rework", "caveat": "Extensions and IAM auth differ", "source": "aws-rds-postgresql"},
+    {"resource_id": "bucket-a", "service": "s3", "type": "bucket", "region": "eu-central-1", "class": "rework", "caveat": "Bucket policies need translation", "source": "aws-s3-bucket"},
+    {"resource_id": "i-0abc", "service": "ec2", "type": "t3.large", "region": "eu-central-1", "class": "portable", "caveat": "Plain VM", "source": "aws-ec2-instance"},
+    {"resource_id": "role-deploy", "service": "iam", "type": "role", "region": "global", "class": "portable", "caveat": "Roles are not portable; recreate identities", "source": "aws-iam"}
+  ]
+}
