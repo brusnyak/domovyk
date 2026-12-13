@@ -255,27 +255,24 @@ rows:
   - id: aws-sqs-queue
     aws_service: Amazon SQS (queues, discovery)
     class: rewrite
-    typical_eu_target: none
-    caveat: Application code uses the SQS API, visibility timeouts and dead-letter queues; a broker (RabbitMQ, Kafka) is a redesign.
-    reason: Neither Hetzner nor OVHcloud sells a managed SQS-compatible queue service.
+    typical_eu_target: "OVHcloud managed Kafka (partial: log semantics, not a queue)"
+    caveat: "SQS visibility timeouts, dead-letter queues and the SQS API do not carry over to Kafka; the application must be reworked. OVHcloud managed Kafka is only a partial fit for SQS: it is a log, not a queue. Hetzner has no managed Kafka or any managed queue equivalent. Source: https://www.ovhcloud.com/en/public-cloud/databases/."
     checked_on: "2026-12-13"
-    status: unmapped
+    status: reviewed
   - id: aws-sns-topic
     aws_service: Amazon SNS (topics)
     class: rewrite
-    typical_eu_target: none
-    caveat: Fan-out, SMS, mobile push and email delivery are AWS-specific; subscribers must be reworked.
-    reason: Neither Hetzner nor OVHcloud sells a managed pub/sub notification service equivalent to SNS.
+    typical_eu_target: "OVHcloud managed Kafka (partial: SNS push to HTTP/SMS/email not covered)"
+    caveat: "SNS fan-out and delivery to HTTP, SMS, email and mobile push endpoints are AWS-specific; subscribers must be reworked. OVHcloud managed Kafka is only a partial fit for SNS: push delivery to HTTP/SMS/email is not covered. Hetzner has no managed Kafka or any managed pub/sub equivalent. Source: https://www.ovhcloud.com/en/public-cloud/databases/."
     checked_on: "2026-12-13"
-    status: unmapped
+    status: reviewed
   - id: aws-dynamodb-table
     aws_service: Amazon DynamoDB (tables, discovery)
     class: rewrite
-    typical_eu_target: none
-    caveat: Data model, key design, streams and conditional-write semantics must be ported by hand to PostgreSQL or another store.
-    reason: Neither Hetzner nor OVHcloud sells a DynamoDB-compatible managed key-value service; Hetzner has no managed databases.
+    typical_eu_target: "OVHcloud managed Valkey (partial: in-memory key-value, not a durable document table)"
+    caveat: "DynamoDB data model, key design, streams and conditional writes must be ported by hand to another store. OVHcloud managed Valkey is only a partial fit for DynamoDB: it is an in-memory key-value store, not a durable document table. Hetzner has no managed Valkey or any managed database equivalent. Source: https://www.ovhcloud.com/en/public-cloud/databases/."
     checked_on: "2026-12-13"
-    status: unmapped
+    status: reviewed
   - id: aws-ecs-cluster
     aws_service: Amazon ECS (clusters)
     class: rewrite
