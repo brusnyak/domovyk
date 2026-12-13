@@ -1,0 +1,115 @@
+# domovyk exit-evidence pack
+
+## Summary
+
+Verdict: BLOCKED PENDING DECISIONS
+
+2 of 6 resources need a rewrite or have no mapping. They need an owner decision (rebuild, keep on AWS, or drop) before a move can be priced firmly.
+
+| Class | Resources |
+| --- | --- |
+| portable | 2 |
+| rework | 2 |
+| rewrite | 1 |
+| unknown (unmapped) | 1 |
+| total | 6 |
+
+## Score per resource
+
+| Resource | Service | Type | Region | Class | Caveat | Mapping row |
+| --- | --- | --- | --- | --- | --- | --- |
+| weird-1 | sagemaker | endpoint | eu-central-1 | unknown |  | unmapped |
+| fn-&lt;script&gt;alert(1)&lt;/script&gt; | lambda | function | eu-central-1 | rewrite | Runtime &amp; event sources differ \| needs rebuild | aws-lambda |
+| db-1 | rds | postgres | eu-central-1 | rework | Extensions and IAM auth differ | aws-rds-postgresql |
+| bucket-a | s3 | bucket | eu-central-1 | rework | Bucket policies need translation | aws-s3-bucket |
+| i-0abc | ec2 | t3.large | eu-central-1 | portable | Plain VM | aws-ec2-instance |
+| role-deploy | iam | role | global | portable | Roles are not portable; recreate identities | aws-iam |
+
+## Risks
+
+Unmapped services (no mapping row, treat as blockers until reviewed):
+
+- weird-1 (sagemaker)
+
+Partial fit (rework needed):
+
+- db-1 (rds): Extensions and IAM auth differ
+- bucket-a (s3): Bucket policies need translation
+
+Data gravity:
+
+- rds: 1 resource(s), relational databases (replication or dump/restore, write freeze)
+- s3: 1 resource(s), object data (egress and sync time scale with volume)
+
+IAM coupling:
+
+- 1 IAM resource(s) discovered; workloads authenticating through AWS roles need a replacement identity scheme on the target
+- db-1 (rds)
+
+## Cost delta
+
+Monthly figures. Delta is AWS minus target; positive means savings. Each row is an alternative target SKU for the same AWS spend, so rows must not be added together. Rows with status no_price have no comparable rate.
+
+| AWS service | AWS monthly | Provider | SKU | Estimated | Delta | Checked on | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Amazon EC2 | 90.00 EUR | hetzner | cx33 | 8.99 | 81.01 | 2026-11-18 | verified |
+| Amazon RDS | 40.00 EUR | - | - | - | - | not_available | no_price: no compatible price \| units |
+
+## Migration waves
+
+Waves are grouped by dependency and risk using fixed rules (service type and class); they are a starting point for expert review, not a schedule.
+
+Wave 0: identity and access prep - Replace AWS IAM coupling before anything moves.
+
+- role-deploy (iam)
+
+Wave 1: portable stateless resources - Lowest risk, no data migration, easy to roll back.
+
+- i-0abc (ec2)
+
+Wave 3: data tier - Largest risk and longest freeze window; depends on waves 1 and 2 being reachable.
+
+- bucket-a (s3)
+- db-1 (rds)
+
+Wave 4: rewrite and unmapped - Needs a design decision (rebuild, keep on AWS, drop) before it can be scheduled.
+
+- fn-&lt;script&gt;alert(1)&lt;/script&gt; (lambda)
+- weird-1 (sagemaker)
+
+## Cutover and rollback
+
+Template to adapt per wave.
+
+Cutover:
+
+- Lower DNS TTLs at least one full old-TTL period before cutover.
+- Stand up the target stack from reviewed OpenTofu output and run smoke tests against it with production-like data.
+- Replicate or copy data to the target ahead of time; at cutover freeze writes, run a final sync and verify checksums or row counts.
+- Agree a cutover window and a named go/no-go owner; record the go/no-go criteria in advance.
+- Switch traffic per wave (DNS or load balancer), watching error rate and latency against the AWS baseline.
+
+Rollback:
+
+- Keep the AWS resources running and unchanged until the agreed validation period ends.
+- Rollback trigger: any go/no-go criterion missed after cutover. Action: point DNS back to AWS.
+- If writes reached the target after cutover, reverse-sync them to AWS before pointing traffic back.
+- Decommission AWS resources only after the validation period and a final backup.
+
+## Regulatory context
+
+Not legal advice. Check your contract and the text of Regulation (EU) 2023/2854 (Data Act).
+
+- The Data Act's cloud switching rules apply from 12 September 2025.
+- Switching charges, including data egress charges for switching, are prohibited from 12 January 2027. That date has not yet passed on the generation date, so switching charges may still apply to a move made now.
+
+## Appendix
+
+| Item | Value |
+| --- | --- |
+| Tool | domovyk v0.1 |
+| Generated | 2026-12-13 |
+| Score input | score.json |
+| Score input sha256 | b941450e97c63259b8c389951934cee5643f42e44ed0689f4bb9d335184c9cd0 |
+| Price input | price.json |
+| Price input sha256 | 7c723e6aab8ff22a0db3432d5663c56455df2916df2110c66fa700ecb34a53cb |

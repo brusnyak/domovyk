@@ -24,6 +24,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -31,6 +32,7 @@ import (
 	"github.com/brusnyak/domovyk/internal/generate"
 	"github.com/brusnyak/domovyk/internal/inventory"
 	"github.com/brusnyak/domovyk/internal/price"
+	"github.com/brusnyak/domovyk/internal/report"
 	"github.com/brusnyak/domovyk/internal/score"
 )
 
@@ -45,6 +47,8 @@ Usage:
                    Score each resource as portable / rework / rewrite.
   domovyk price    --focus FILE --out FILE [--source domovyk|eu-cloud-prices] [--prices FILE] [--fx USD=0.92]
                    Compare AWS billing against OVHcloud / Hetzner (v0.2).
+  domovyk report   --score FILE [--price FILE] [--format md|html] [--out FILE]
+                   Render score (and optional price) JSON into one exit-evidence pack.
   domovyk generate [--inventory FILE] [--out DIR] [--target hetzner|ovhcloud]
                    Generate OpenTofu HCL for the target from scored inventory (v0.3).
 `
@@ -64,6 +68,8 @@ func main() {
 		runScore(os.Args[2:])
 	case "price":
 		runPrice(os.Args[2:])
+	case "report":
+		runReport(os.Args[2:])
 	case "generate":
 		runGenerate(os.Args[2:])
 	case "-h", "--help", "help":
@@ -190,6 +196,49 @@ func runPrice(args []string) {
 		fmt.Fprintf(os.Stderr, "print failed: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+const toolVersion = "v0.1"
+
+func runReport(args []string) {
+	fs := flag.NewFlagSet("report", flag.ExitOnError)
+	scorePath := fs.String("score", "score.json", "score JSON from `domovyk score`")
+	pricePath := fs.String("price", "", "optional price JSON from `domovyk price`")
+	format := fs.String("format", "md", "md or html")
+	out := fs.String("out", "", "output file (default stdout)")
+	fs.Parse(args)
+
+	scoreJSON, err := os.ReadFile(*scorePath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "report failed: %v\n", err)
+		os.Exit(1)
+	}
+	var priceJSON []byte
+	if *pricePath != "" {
+		if priceJSON, err = os.ReadFile(*pricePath); err != nil {
+			fmt.Fprintf(os.Stderr, "report failed: %v\n", err)
+			os.Exit(1)
+		}
+	}
+	doc, err := report.Render(scoreJSON, priceJSON, *format, report.Options{
+		ToolVersion: toolVersion,
+		Now:         time.Now(),
+		ScoreName:   filepath.Base(*scorePath),
+		PriceName:   filepath.Base(*pricePath),
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "report failed: %v\n", err)
+		os.Exit(1)
+	}
+	if *out == "" {
+		os.Stdout.Write(doc)
+		return
+	}
+	if err := os.WriteFile(*out, doc, 0o600); err != nil {
+		fmt.Fprintf(os.Stderr, "report failed: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Printf("report (%s) -> %s\n", *format, *out)
 }
 
 func runGenerate(args []string) {

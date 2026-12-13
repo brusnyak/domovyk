@@ -17,6 +17,7 @@ MoveInfra and similar services will execute the migration for you (fixed price f
 | `discover` | Read-only inventory of an AWS account into `inventory.json`. EC2/EBS, RDS, S3, EKS, Lambda, IAM — paginated, nil-safe, with per-service coverage manifest. | ✅ Implemented |
 | `score` | Classify each resource as `portable`, `rework`, or `rewrite` against the open mapping data (`map/domovyk-map.yaml`). | ✅ Implemented |
 | `price` | Compare a FOCUS 1.2 billing export with sourced Hetzner/OVHcloud price lists. Every row carries a `checked_on` date and `verified`/`unverified` status. | ✅ Implemented |
+| `report` | Render `score.json` (plus optional `price.json`) into one Markdown or self-contained HTML exit-evidence pack: verdict, score table, risks, cost delta, migration waves, cutover/rollback, appendix with input hashes. `--format md\|html`. | ✅ Implemented |
 | `generate` | Emit OpenTofu HCL (`hcloud_*` / `ovh_*`) for portable/rework resources from a scored inventory. Rewrite and unknown resources are skipped; Hetzner has no managed database product, so RDS resources are not generated for that target. Review and right-size before `tofu apply`. | ✅ Implemented |
 
 ## Architecture (ASCII)
@@ -72,6 +73,12 @@ go build ./cmd/domovyk
 
 # 4. Price against Hetzner/OVHcloud (bundled synthetic FOCUS export)
 ./domovyk price --focus internal/price/testdata/focus.csv --out price.json
+
+# 4b. Optional: use the vendored open EU price snapshot instead (CC BY 4.0, see map/eu-cloud-prices.SOURCE.md)
+./domovyk price --source eu-cloud-prices --focus internal/price/testdata/focus.csv --out price.json
+
+# 4c. One-file evidence pack
+./domovyk report --score score.json --price price.json --format html --out exit-pack.html
 
 # 5. Generate OpenTofu HCL for review (not apply)
 ./domovyk generate --inventory inventory.json --out generated --target hetzner
